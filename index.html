@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>番茄钟</title>
+
+<!-- PWA Meta Tags -->
+<meta name="theme-color" content="#1a1a2e">
+<meta name="description" content="番茄工作法计时器">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="番茄钟">
+
+<!-- Manifest will be set dynamically -->
+
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+  body {
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    min-height: 100vh; min-height: 100dvh;
+    background: #1a1a2e;
+    font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .quote {
+    color: #c0b090; font-size: 18px; letter-spacing: 4px;
+    margin-bottom: 28px; font-weight: 400;
+    text-shadow: 0 0 20px rgba(192,176,144,0.2);
+    text-align: center; padding: 0 20px;
+  }
+  .container {
+    text-align: center; background: #16213e; padding: 36px 28px;
+    border-radius: 24px; box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    position: relative; max-width: 400px; width: 92%;
+  }
+  .timer {
+    width: 200px; height: 200px; margin: 0 auto 28px;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: conic-gradient(#e94560 var(--progress, 100%), #2a2a4a var(--progress, 100%));
+    position: relative;
+  }
+  .timer::before {
+    content: ''; position: absolute; width: 172px; height: 172px;
+    border-radius: 50%; background: #16213e;
+  }
+  .time {
+    position: relative; font-size: 48px; font-weight: 700;
+    color: #e94560; font-variant-numeric: tabular-nums;
+  }
+  .mode { color: #a0a0b8; font-size: 15px; margin-bottom: 6px; letter-spacing: 2px; }
+  .buttons { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  button {
+    padding: 10px 18px; border: none; border-radius: 10px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    transition: all 0.2s; letter-spacing: 1px;
+    font-family: inherit;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  button:active { transform: scale(0.95); }
+  .btn-start   { background: #e94560; color: #fff; }
+  .btn-pause   { background: #f0a500; color: #1a1a2e; }
+  .btn-repeat  { background: #533483; color: #fff; }
+  .btn-setting { background: #2a2a4a; color: #a0a0c0; }
+  .btn-quit     { background: transparent; color: #ff6b6b; border: 1px solid #ff6b6b40;
+                  font-size: 13px; padding: 8px 14px; }
+  button:hover { filter: brightness(1.15); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; filter: none; }
+  .cycle { color: #6c6c8a; margin-top: 16px; font-size: 13px; }
+  .cycle span { color: #e94560; font-weight: 700; }
+
+  /* 设置弹窗 */
+  .overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+    z-index: 100; justify-content: center; align-items: center;
+  }
+  .overlay.show { display: flex; }
+  .modal {
+    background: #1e2a4a; border-radius: 20px; padding: 32px 28px;
+    width: 90%; max-width: 340px; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    text-align: center;
+  }
+  .modal h3 { color: #c0c0e0; margin-bottom: 20px; font-size: 17px; letter-spacing: 2px; }
+  .field { margin-bottom: 14px; text-align: left; }
+  .field label { display: block; color: #8888aa; font-size: 12px; margin-bottom: 5px; letter-spacing: 1px; }
+  .field input {
+    width: 100%; padding: 10px 14px; border-radius: 10px;
+    border: 1px solid #3a3a5a; background: #16213e; color: #e0e0e0;
+    font-size: 16px; font-family: inherit; outline: none;
+    transition: border-color 0.2s;
+  }
+  .field input:focus { border-color: #e94560; }
+  .modal-buttons { display: flex; gap: 10px; margin-top: 20px; }
+  .modal-buttons button { flex: 1; }
+  .btn-confirm { background: #e94560; color: #fff; }
+  .btn-cancel  { background: #2a2a4a; color: #a0a0c0; }
+
+  /* 退出确认弹窗 */
+  .quit-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+    z-index: 200; justify-content: center; align-items: center;
+    flex-direction: column; gap: 18px;
+  }
+  .quit-overlay.show { display: flex; }
+  .quit-overlay p { color: #c0c0e0; font-size: 16px; letter-spacing: 2px; text-align: center; padding: 0 20px; }
+  .quit-overlay .btn-confirm { font-size: 15px; padding: 12px 36px; }
+  .quit-overlay .btn-back { background: transparent; color: #888; border: none; font-size: 14px; cursor: pointer; }
+
+  /* 锁定提示 */
+  .lock-hint {
+    color: #ff6b6b60; font-size: 11px; margin-top: 14px; letter-spacing: 1px;
+    display: flex; align-items: center; gap: 5px; justify-content: center;
+  }
+
+  /* 安装提示横幅 */
+  .install-banner {
+    display: none;
+    background: #16213e; border: 1px solid #e94560; border-radius: 12px;
+    padding: 12px 16px; margin-top: 16px;
+    color: #e0e0e0; font-size: 13px; text-align: center; cursor: pointer;
+    transition: background 0.2s;
+  }
+  .install-banner:hover { background: #1c2a4a; }
+  .install-banner.show { display: block; }
+</style>
+
+<link id="manifestLink" rel="manifest">
+</head>
+<body>
+
+<div class="quote">耐得住寂寞，守得住繁华</div>
+
+<div class="container">
+  <div class="mode" id="mode">专注</div>
+  <div class="timer" id="ring" style="--progress:100%">
+    <div class="time" id="display">25:00</div>
+  </div>
+  <div class="buttons">
+    <button class="btn-start"   id="btnStart"   onclick="start()">开始</button>
+    <button class="btn-pause"   id="btnPause"   onclick="pause()" disabled>暂停</button>
+    <button class="btn-repeat"  id="btnRepeat"  onclick="repeat()">重复</button>
+    <button class="btn-setting" id="btnSetting" onclick="openSettings()">⚙ 设置</button>
+    <button class="btn-quit"    id="btnQuit"    onclick="openQuit()">强制退出</button>
+  </div>
+  <div class="cycle">完成专注：<span id="count">0</span> 轮</div>
+  <div class="lock-hint"><span>🔒</span> 专注模式 — 仅"强制退出"可离开</div>
+</div>
+
+<div class="install-banner" id="installBanner" onclick="installApp()">
+  📲 点击此处安装到手机桌面，体验更好
+</div>
+
+<!-- 设置弹窗 -->
+<div class="overlay" id="settingsOverlay">
+  <div class="modal">
+    <h3>⏱ 自定义时间</h3>
+    <div class="field">
+      <label>专注时长（分钟）</label>
+      <input type="number" id="inputFocus" min="1" max="120" value="25" inputmode="numeric">
+    </div>
+    <div class="field">
+      <label>休息时长（分钟）</label>
+      <input type="number" id="inputBreak" min="1" max="60" value="3" inputmode="numeric">
+    </div>
+    <div class="modal-buttons">
+      <button class="btn-cancel" onclick="closeSettings()">取消</button>
+      <button class="btn-confirm" onclick="applySettings()">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- 强制退出确认 -->
+<div class="quit-overlay" id="quitOverlay">
+  <p>确定要退出专注模式吗？<br><span style="font-size:13px;color:#888;">退出后需手动关闭此页面</span></p>
+  <button class="btn-confirm" onclick="forceQuit()">确认退出</button>
+  <button class="btn-back" onclick="closeQuit()">返回专注</button>
+</div>
+
+<script>
+// ====== PWA: Generate manifest dynamically ======
+
+function generateIcon(size) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  // Background circle
+  const cx = size / 2, cy = size / 2, r = size * 0.38;
+
+  // Draw tomato
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#e94560';
+  ctx.fill();
+
+  // Small green leaf
+  ctx.beginPath();
+  ctx.ellipse(cx - r*0.25, cy - r*0.95, r*0.3, r*0.15, -0.5, 0, Math.PI*2);
+  ctx.fillStyle = '#4ecca3';
+  ctx.fill();
+
+  // Timer hand
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx, cy - r*0.75);
+  ctx.lineWidth = size * 0.04;
+  ctx.strokeStyle = '#fff';
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Center dot
+  ctx.beginPath();
+  ctx.arc(cx, cy, size*0.05, 0, Math.PI*2);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+
+  return canvas.toDataURL('image/png');
+}
+
+function setupManifest() {
+  const icon192 = generateIcon(192);
+  const icon512 = generateIcon(512);
+
+  const manifest = {
+    name: '番茄钟',
+    short_name: '番茄钟',
+    description: '番茄工作法计时器 - 耐得住寂寞，守得住繁华',
+    start_url: location.href.split('?')[0],
+    display: 'standalone',
+    orientation: 'portrait',
+    background_color: '#1a1a2e',
+    theme_color: '#1a1a2e',
+    icons: [
+      { src: icon192, sizes: '192x192', type: 'image/png' },
+      { src: icon512, sizes: '512x512', type: 'image/png' }
+    ]
+  };
+
+  const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  document.getElementById('manifestLink').href = url;
+
+  // Also set apple-touch-icon
+  const link = document.createElement('link');
+  link.rel = 'apple-touch-icon';
+  link.href = icon192;
+  document.head.appendChild(link);
+}
+
+setupManifest();
+
+// ====== PWA: Install prompt ======
+
+let deferredPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('installBanner').classList.add('show');
+});
+
+function installApp() {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(() => {
+      deferredPrompt = null;
+      document.getElementById('installBanner').classList.remove('show');
+    });
+  }
+}
+
+// Hide banner when app is already installed
+if (window.matchMedia('(display-mode: standalone)').matches) {
+  document.getElementById('installBanner').style.display = 'none';
+}
+
+// ====== Service Worker ======
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+// ====== App Logic ======
+
+let FOCUS = 25 * 60;
+let BREAK = 3 * 60;
+
+let mode = 'focus';
+let remaining = FOCUS;
+let total = FOCUS;
+let timer = null;
+let cycles = 0;
+let locked = true;
+
+const $display = document.getElementById('display');
+const $mode    = document.getElementById('mode');
+const $ring    = document.getElementById('ring');
+const $count   = document.getElementById('count');
+const $start   = document.getElementById('btnStart');
+const $pause   = document.getElementById('btnPause');
+
+// ── 锁定机制 ──────────────────────────────
+
+function lock() {
+  const el = document.documentElement;
+  if (el.requestFullscreen) {
+    el.requestFullscreen().catch(() => {});
+  } else if (el.webkitRequestFullscreen) {
+    el.webkitRequestFullscreen();
+  }
+  locked = true;
+}
+
+window.addEventListener('beforeunload', (e) => {
+  if (locked) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+document.addEventListener('fullscreenchange', () => {
+  if (locked && !document.fullscreenElement && !document.webkitFullscreenElement) {
+    lock();
+  }
+});
+
+window.addEventListener('load', () => {
+  lock();
+});
+
+document.addEventListener('click', () => {
+  if (locked && !document.fullscreenElement && !document.webkitFullscreenElement) {
+    lock();
+  }
+});
+
+// ── 退出机制 ──────────────────────────────
+
+function openQuit() {
+  document.getElementById('quitOverlay').classList.add('show');
+}
+
+function closeQuit() {
+  document.getElementById('quitOverlay').classList.remove('show');
+}
+
+function forceQuit() {
+  locked = false;
+  if (document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  } else if (document.webkitExitFullscreen) {
+    document.webkitExitFullscreen();
+  }
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+  document.getElementById('quitOverlay').classList.remove('show');
+  document.querySelector('.lock-hint').innerHTML = '<span style="color:#4ecca3;">✅</span> 已解锁 — 可关闭页面';
+  document.querySelector('.lock-hint').style.color = '#4ecca3';
+  document.getElementById('btnQuit').disabled = true;
+  document.querySelectorAll('.container button').forEach(b => b.disabled = true);
+}
+
+// ── 设置 ──────────────────────────────────
+
+function openSettings() {
+  document.getElementById('inputFocus').value = Math.floor(FOCUS / 60);
+  document.getElementById('inputBreak').value = Math.floor(BREAK / 60);
+  document.getElementById('settingsOverlay').classList.add('show');
+}
+
+function closeSettings() {
+  document.getElementById('settingsOverlay').classList.remove('show');
+}
+
+function applySettings() {
+  const newFocus = parseInt(document.getElementById('inputFocus').value) || 25;
+  const newBreak = parseInt(document.getElementById('inputBreak').value) || 3;
+
+  FOCUS = Math.max(1, Math.min(120, newFocus)) * 60;
+  BREAK = Math.max(1, Math.min(60, newBreak)) * 60;
+
+  closeSettings();
+
+  if (!timer) {
+    pause();
+    switchMode('focus');
+    cycles = 0;
+    $count.textContent = '0';
+  }
+}
+
+// ── 计时逻辑 ──────────────────────────────
+
+function fmt(s) {
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return String(m).padStart(2,'0') + ':' + String(sec).padStart(2,'0');
+}
+
+function tick() {
+  remaining--;
+  $display.textContent = fmt(remaining);
+  $ring.style.setProperty('--progress', (remaining / total * 100) + '%');
+
+  if (remaining <= 0) {
+    clearInterval(timer);
+    timer = null;
+    if (mode === 'focus') {
+      cycles++;
+      $count.textContent = cycles;
+      switchMode('break');
+    } else {
+      switchMode('focus');
+    }
+    start();
+  }
+}
+
+function switchMode(newMode) {
+  mode = newMode;
+  if (mode === 'focus') {
+    total = FOCUS;
+    $mode.textContent = '专注';
+    $display.style.color = '#e94560';
+  } else {
+    total = BREAK;
+    $mode.textContent = '休息';
+    $display.style.color = '#4ecca3';
+  }
+  remaining = total;
+  $display.textContent = fmt(remaining);
+  $ring.style.setProperty('--progress', '100%');
+}
+
+function start() {
+  if (timer) return;
+  timer = setInterval(tick, 1000);
+  $start.disabled = true;
+  $pause.disabled = false;
+}
+
+function pause() {
+  clearInterval(timer);
+  timer = null;
+  $start.disabled = false;
+  $pause.disabled = true;
+}
+
+function repeat() {
+  pause();
+  switchMode('focus');
+  cycles = 0;
+  $count.textContent = '0';
+}
+</script>
+
+</body>
+</html>
